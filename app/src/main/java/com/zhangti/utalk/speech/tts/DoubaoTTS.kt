@@ -70,6 +70,13 @@ class DoubaoTTS(
     private val speaker: String = DEFAULT_SPEAKER,
     private val sampleRate: Int = SAMPLE_RATE,
 ) {
+    class StreamException(
+        cause: Throwable,
+        val connectId: String,
+        val logId: String?,
+        val sessionId: String,
+        val elapsedMs: Long,
+    ) : RuntimeException(cause.message ?: cause.javaClass.simpleName, cause)
 
     /** 合成结果回调（回调线程为 OkHttp WS 线程，写音频/更新 UI 请自行切线程）。 */
     interface Listener {
@@ -171,23 +178,38 @@ class DoubaoTTS(
     /** 建立 WebSocket 并发送 StartConnection，返回可持续投喂文本的 [Session]。 */
     fun startStream(listener: Listener): Session {
         val client = sharedClient
+        val connectId = UUID.randomUUID().toString()
+        val startedAt = System.nanoTime()
 
         val request = Request.Builder()
             .url(TTS_URL)
             .header("X-Api-Key", apiKey)
             .header("X-Api-Resource-Id", RESOURCE_ID)
-            .header("X-Api-Connect-Id", UUID.randomUUID().toString())
+            .header("X-Api-Connect-Id", connectId)
             .build()
 
         val sessionId = UUID.randomUUID().toString()
         lateinit var session: Session
         val ws = client.newWebSocket(request, object : WebSocketListener() {
+            private var logId: String? = null
+            private val callbacks = object : Listener by listener {
+                override fun onError(throwable: Throwable) {
+                    if (session.cancelled) return
+                    session.cancel()
+                    listener.onError(StreamException(
+                        throwable, connectId, logId, sessionId,
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
+                    ))
+                }
+            }
+
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (session.cancelled) {
                     runCatching { webSocket.cancel() }
                     return
                 }
-                Log.i(TAG, "ws connected, X-Tt-Logid=${response.header("X-Tt-Logid")}")
+                logId = response.header("X-Tt-Logid")
+                Log.i(TAG, "ws connected, X-Tt-Logid=$logId")
                 webSocket.send(buildStartConnection().toByteString())
             }
 
@@ -198,20 +220,21 @@ class DoubaoTTS(
                     MSG_ERROR.toInt() -> {
                         val msg = r.payload?.toString(Charsets.UTF_8)
                         Log.e(TAG, "server error code=${r.errorCode} payload=$msg")
-                        listener.onError(RuntimeException("TTS error ${r.errorCode}: $msg"))
+                        callbacks.onError(RuntimeException("TTS error ${r.errorCode}: $msg"))
                     }
                     MSG_AUDIO_ONLY_SERVER.toInt() -> {
                         // 音频帧：Raw PCM 数据
                         r.payload?.takeIf { it.isNotEmpty() }?.let { listener.onAudio(it) }
                     }
-                    MSG_FULL_SERVER_RESPONSE.toInt() -> handleServerEvent(webSocket, session, r, listener)
+                    MSG_FULL_SERVER_RESPONSE.toInt() -> handleServerEvent(webSocket, session, r, callbacks)
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (session.cancelled) return
                 Log.e(TAG, "ws failure", t)
-                listener.onError(t)
+                logId = logId ?: response?.header("X-Tt-Logid")
+                callbacks.onError(t)
                 session.release()
             }
         })

@@ -6,6 +6,7 @@ import com.zhangti.utalk.agent.runtime.AgentEventListener
 import com.zhangti.utalk.agent.runtime.AgentConversation
 import com.zhangti.utalk.speech.asr.DoubaoStreamingAsrClient
 import com.zhangti.utalk.speech.asr.DoubaoAsr
+import com.zhangti.utalk.speech.tts.DoubaoTTS
 import com.zhangti.utalk.speech.asr.AsrAudioPacketizer
 import com.zhangti.utalk.speech.asr.StreamingAsrClient
 import com.zhangti.utalk.speech.audio.MicrophonePcmSource
@@ -64,6 +65,8 @@ class VoiceConversationController(
     private var agentRunning = false
     private var responseText = StringBuilder()
     private var player: StreamingSpeechPlayer? = null
+    private var playbackFailed = false
+    private var playbackGeneration = 0L
     private var interruptedPlayback: PlaybackProgress? = null
     private var pendingTranscript: String? = null
 
@@ -278,6 +281,7 @@ class VoiceConversationController(
 
     private fun startAgentLocked(transcript: String) {
         agentRunning = true
+        playbackFailed = false
         responseText = StringBuilder()
         changeStateLocked(VoiceConversationState.THINKING)
         agent.send(transcript, AgentEventListener { event -> handleAgentEvent(event) })
@@ -290,7 +294,7 @@ class VoiceConversationController(
             when (event) {
                 is AgentEvent.TextDelta -> {
                     responseText.append(event.text)
-                    if (interruptedPlayback == null) {
+                    if (interruptedPlayback == null && !playbackFailed) {
                         ensurePlayerLocked().appendText(event.text)
                     }
                 }
@@ -326,15 +330,19 @@ class VoiceConversationController(
 
     private fun ensurePlayerLocked(): StreamingSpeechPlayer {
         player?.let { return it }
+        val generation = ++playbackGeneration
         return playerFactory.create(object : StreamingSpeechPlayer.Listener {
             override fun onPlaybackStarted() {
                 synchronized(this@VoiceConversationController) {
-                    if (active) changeStateLocked(VoiceConversationState.SPEAKING)
+                    if (active && player != null && generation == playbackGeneration) {
+                        changeStateLocked(VoiceConversationState.SPEAKING)
+                    }
                 }
             }
 
             override fun onPlaybackCompleted() {
                 synchronized(this@VoiceConversationController) {
+                    if (!active || player == null || generation != playbackGeneration) return
                     player = null
                     runPendingOrListenLocked()
                 }
@@ -342,6 +350,17 @@ class VoiceConversationController(
 
             override fun onPlaybackError(throwable: Throwable) {
                 synchronized(this@VoiceConversationController) {
+                    if (!active || player == null || generation != playbackGeneration) return
+                    playbackFailed = true
+                    val stream = throwable as? DoubaoTTS.StreamException
+                    recordVoiceErrorLocked("tts_playback_error", throwable) {
+                        put("connect_id", stream?.connectId ?: JSONObject.NULL)
+                        put("log_id", stream?.logId ?: JSONObject.NULL)
+                        put("tts_session_id", stream?.sessionId ?: JSONObject.NULL)
+                        put("elapsed_ms", stream?.elapsedMs ?: JSONObject.NULL)
+                        put("response_chars", responseText.length)
+                        put("agent_running", agentRunning)
+                    }
                     player = null
                     listener.onError(throwable)
                     if (!agentRunning) runPendingOrListenLocked()
@@ -380,6 +399,7 @@ class VoiceConversationController(
     private fun fail(throwable: Throwable) = synchronized(this) { failLocked(throwable) }
 
     private fun failLocked(throwable: Throwable) {
+        recordVoiceErrorLocked("voice_capture_error", throwable)
         active = false
         audioSource.stop()
         capturingAsr?.cancel()
@@ -392,6 +412,20 @@ class VoiceConversationController(
         state = VoiceConversationState.ERROR
         listener.onStateChanged(state)
         listener.onError(throwable)
+    }
+
+    private fun recordVoiceErrorLocked(
+        type: String,
+        throwable: Throwable,
+        details: JSONObject.() -> Unit = {},
+    ) {
+        agent.recordVoiceDiagnostic(JSONObject().apply {
+            put("type", type)
+            put("message", (throwable.message ?: throwable.javaClass.simpleName).take(4000))
+            put("exception", (throwable.cause ?: throwable).javaClass.name)
+            put("state", state.name)
+            details()
+        }.toString())
     }
 
     override fun close() {
