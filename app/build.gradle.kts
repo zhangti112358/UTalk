@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// 从 secrets.properties（已 gitignore）读取本地密钥/配置，构建时注入 BuildConfig
+// secrets.properties 已被 Git 忽略，其中的服务密钥仅注入 Debug APK。
 val secrets = Properties().apply {
     val f = rootProject.file("secrets.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -33,18 +33,26 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // 本地配置 JSON（来自 secrets.properties 的全部条目）
-        buildConfigField(
-            "String",
-            "LOCAL_CONFIG_JSON",
-            "\"${localConfigJson.replace("\\", "\\\\").replace("\"", "\\\"")}\""
-        )
-
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            // 沿用原 applicationId 和调试签名，方便覆盖安装并保留已有设置和对话。
+            buildConfigField(
+                "String",
+                "LOCAL_CONFIG_JSON",
+                "\"${localConfigJson.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+            )
+        }
         release {
+            // 后缀只改变安装包的 applicationId，源码目录和 namespace 共用。
+            // 两版可同机安装，各自保存设置和历史。发布版用户在 App 设置中填写服务密钥。
+            applicationIdSuffix = ".release"
+            buildConfigField("String", "LOCAL_CONFIG_JSON", "\"{}\"")
+            // GitHub 发布：在 Android Studio 选择 Generate Signed Bundle / APK → APK → release。
+            // 首次创建并备份签名密钥库（.jks）和密码，仅上传签名后的 APK。
+            // 后续更新沿用同一 applicationId 和签名密钥，并递增 versionCode。
             optimization {
                 enable = false
             }
