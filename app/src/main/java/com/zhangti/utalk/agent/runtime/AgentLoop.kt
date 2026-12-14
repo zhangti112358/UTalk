@@ -4,6 +4,8 @@ import com.zhangti.utalk.agent.context.AgentContextStore
 import com.zhangti.utalk.agent.context.AssistantOutputContext
 import com.zhangti.utalk.agent.context.ToolResultContext
 import com.zhangti.utalk.agent.context.UserInputContext
+import com.zhangti.utalk.agent.context.AttentionContext
+import com.zhangti.utalk.agent.context.TurnInput
 import com.zhangti.utalk.agent.context.ImageContext
 import com.zhangti.utalk.agent.tool.execution.ToolResultAttachments
 import com.zhangti.utalk.agent.tool.execution.ToolArguments
@@ -25,11 +27,13 @@ class AgentLoop(
         userText: String,
         listener: AgentEventListener,
         cancellation: AgentCancellation = AgentCancellation(),
-    ) {
-        val turn = ToolTurnContext(userText)
+    ) = runTurn(UserInputContext(userText), listener, cancellation)
+
+    fun runTurn(input: TurnInput, listener: AgentEventListener, cancellation: AgentCancellation) {
+        val turn = ToolTurnContext(input.text)
         var lastText = ""
         try {
-            context.append(UserInputContext(userText))
+            context.append(input)
             repeat(maxModelCallsPerTurn) {
                 if (cancellation.isCancelled) return cancelled(listener)
                 val stream = model.stream(context.snapshot())
@@ -52,6 +56,7 @@ class AgentLoop(
                 if (cancellation.isCancelled) return cancelled(listener)
 
                 val calls = toolCalls.build()
+                check(input !is AttentionContext || calls.isEmpty()) { "提醒轮不能执行工具" }
                 val assistantText = text.toString().ifBlank { null }
                 context.append(AssistantOutputContext(assistantText, calls))
                 if (assistantText != null) lastText = assistantText

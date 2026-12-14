@@ -13,18 +13,18 @@ class ModelContextPolicy(
 ) : ContextTransformer {
     private val evictedToolTurns = mutableSetOf<Int>()
     private val evictedTextTurns = mutableSetOf<Int>()
-    private var firstUser: UserInputContext? = null
+    private var firstInput: TurnInput? = null
     var lastDecision: List<String> = emptyList()
         private set
 
     @Synchronized
     override fun transform(context: AgentContextSnapshot): AgentContextSnapshot {
         val items = context.items
-        val starts = items.indices.filter { items[it] is UserInputContext }
+        val starts = items.indices.filter { items[it] is TurnInput }
         if (starts.isEmpty()) return context
-        val first = items[starts.first()] as UserInputContext
-        if (firstUser !== first) {
-            evictedToolTurns.clear(); evictedTextTurns.clear(); firstUser = first
+        val first = items[starts.first()] as TurnInput
+        if (firstInput !== first) {
+            evictedToolTurns.clear(); evictedTextTurns.clear(); firstInput = first
         }
         // 固定项只出现一次，不能再留在轮次内部重复计数。
         val fixed = items.filter { it is SystemPromptContext || it is ToolAvailabilityContext }
@@ -79,7 +79,7 @@ class ModelContextPolicy(
 
     private fun dialogueOnly(turn: List<AgentContextItem>): List<AgentContextItem> = turn.mapNotNull {
         when (it) {
-            is UserInputContext -> it
+            is TurnInput -> it
             is AssistantOutputContext -> it.text?.takeIf(String::isNotBlank)?.let { text -> AssistantOutputContext(text) }
             else -> null
         }

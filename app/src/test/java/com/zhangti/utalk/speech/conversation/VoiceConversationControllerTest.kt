@@ -18,6 +18,29 @@ import org.junit.Test
 
 class VoiceConversationControllerTest {
     @Test
+    fun `attention waits for speech and uses the existing player`() {
+        val audio = FakeAudioSource()
+        val asr = FakeAsr()
+        val players = FakePlayerFactory()
+        val controller = VoiceConversationController(
+            agent = FakeAgent(), listener = FakeVoiceListener(), audioSource = audio,
+            vad = FakeVad(), asr = asr, playerFactory = players,
+        )
+        controller.start()
+        audio.emit(byteArrayOf(1, 1))
+        assertFalse(controller.tryReminder { error("用户正在说话") })
+        audio.emit(byteArrayOf(2, 2))
+        assertFalse(controller.tryReminder { error("识别尚未结束") })
+        asr.complete()
+        lateinit var events: AgentEventListener
+        assertTrue(controller.tryReminder { events = it; true })
+        events.onEvent(AgentEvent.TextDelta("司机已到达"))
+        events.onEvent(AgentEvent.Completed("司机已到达"))
+        assertFalse(controller.tryReminder { error("播报尚未结束") })
+        controller.close()
+    }
+
+    @Test
     fun `a second utterance is buffered until the finishing ASR session completes`() {
         val audio = FakeAudioSource()
         val asr = FakeAsr()

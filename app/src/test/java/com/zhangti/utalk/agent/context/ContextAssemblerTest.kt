@@ -10,6 +10,30 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ContextAssemblerTest {
+    @Test
+    fun `reminder uses fresh app state and tools return on the next user turn`() {
+        val catalog = ToolCatalog().apply {
+            register(CatalogTool(ToolMetadata("echo", "local", ToolDomain.SYSTEM, "echo"), EchoTool()))
+        }
+        var state = "接驾中"
+        val assembler = ContextAssembler(catalog, appSummary = { state })
+        val store = InMemoryAgentContextStore()
+        store.append(ToolAvailabilityContext("echo", ToolAvailabilitySource.CORE))
+        store.append(AttentionContext("该出门了"))
+        val alert = assembler.assemble(store.snapshot())
+        assertEquals(LlmRole.SYSTEM, alert.messages.last().role)
+        assertEquals(0, alert.tools.size)
+        state = "司机已到达"
+        store.append(AssistantOutputContext("现在出门吧"))
+        store.append(UserInputContext("车到了吗"))
+        val next = assembler.assemble(store.snapshot())
+        assertEquals("司机已到达", next.messages.first().content)
+        assertEquals("echo", next.tools.single().name)
+        assertEquals(0, store.snapshot().items.filterIsInstance<SystemPromptContext>().size)
+        store.append(ScheduledTaskContext("搜索新闻"))
+        assertEquals("echo", assembler.assemble(store.snapshot()).tools.single().name)
+    }
+
     @Test(expected = IllegalStateException::class)
     fun `protected input exceeding reserved hard boundary is rejected`() {
         val assembler = ContextAssembler(ToolCatalog(), budgetConfig = ContextBudgetConfig(

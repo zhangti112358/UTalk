@@ -9,3 +9,5 @@
 - `agent/`：Agent 上下文、循环、工具和界面。
 - `speech/`：录音、VAD、ASR、TTS 与语音对话编排。
 - `ui/`：预留的公共 UI 组件目录。
+
+持续任务从 [apps](apps/readme.md) 进入，触发规则和后台通知见 [attention](attention/readme.md)。

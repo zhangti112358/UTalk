@@ -1,6 +1,9 @@
 package com.zhangti.utalk.agent.bootstrap
 
 import android.content.Context
+import com.zhangti.utalk.apps.didi.DidiApp
+import com.zhangti.utalk.attention.attentionTools
+import com.zhangti.utalk.attention.trigger.TimeTriggers
 import com.zhangti.utalk.AppConfig
 import com.zhangti.utalk.agent.context.AgentContextStore
 import com.zhangti.utalk.agent.context.ToolAvailabilityContext
@@ -40,6 +43,7 @@ data class ToolLoadReport(
 /** 负责远程出行工具的加载、分类、命名空间和生命周期。 */
 class TravelToolEnvironment private constructor(
     val catalog: ToolCatalog,
+    val didi: DidiApp?,
     private val providers: List<McpToolProvider>,
 ) : Closeable {
     override fun close() = providers.forEach { runCatching { it.close() } }
@@ -51,16 +55,20 @@ class TravelToolEnvironment private constructor(
             locationPermissionGate: LocationPermissionGate,
             photoCaptureSource: PhotoCaptureSource,
             history: HistoryStore,
+            scheduled: Boolean = false,
+            sessionId: String? = null,
             configs: List<McpServerConfig> = AppConfig.instance.remoteMcpServers,
             onProgress: (String) -> Unit = {},
         ): Pair<TravelToolEnvironment, ToolLoadReport> = coroutineScope {
             val catalog = ToolCatalog()
             val specs = configs.mapNotNull(::specFor)
+            val didi = specs.firstOrNull { it.domain == ToolDomain.RIDE }?.let { DidiApp.get(appContext, it.config) }
             val loaded = specs.map { spec ->
                 async(Dispatchers.IO) {
                     onProgress("正在连接 ${spec.providerName}…")
-                    val provider = McpToolProvider(spec.config)
-                    val result = runCatching { provider.loadTools() }
+                    val app = didi?.takeIf { spec.domain == ToolDomain.RIDE }
+                    val provider = if (app == null) McpToolProvider(spec.config) else null
+                    val result = runCatching { app?.load()?.map(app::observe) ?: requireNotNull(provider).loadTools() }
                     Triple(spec, provider, result)
                 }
             }.awaitAll()
@@ -68,10 +76,11 @@ class TravelToolEnvironment private constructor(
             val providers = mutableListOf<McpToolProvider>()
             val errors = mutableListOf<String>()
             loaded.forEach { (spec, provider, result) ->
-                providers += provider
+                if (provider != null) providers += provider
                 result.onSuccess { tools ->
                     val exposedTools = tools.filter { remote ->
-                        TravelToolExposurePolicy.isVisible(spec.config.name, remote.definition.name)
+                        TravelToolExposurePolicy.isVisible(spec.config.name, remote.definition.name) &&
+                            (!scheduled || riskFor(spec.domain, remote.definition.name) == ToolRisk.READ_ONLY)
                     }
                     exposedTools.forEach { remote ->
                         val tool = NamespacedAgentTool(
@@ -136,7 +145,7 @@ class TravelToolEnvironment private constructor(
             )
 
             val photoTool = TakePhotoTool(photoCaptureSource)
-            catalog.register(CatalogTool(
+            if (!scheduled) catalog.register(CatalogTool(
                 metadata = ToolMetadata(
                     id = TakePhotoTool.ID,
                     provider = "device",
@@ -169,6 +178,13 @@ class TravelToolEnvironment private constructor(
                 ))
             }
 
+            if (!scheduled) attentionTools(didi, TimeTriggers.get(appContext), sessionId).forEach { tool ->
+                catalog.register(CatalogTool(
+                    ToolMetadata(tool.definition.name, "Attention", ToolDomain.SYSTEM,
+                        tool.definition.description.orEmpty(), core = true, risk = ToolRisk.AGENT_DECIDES),
+                    tool,
+                ))
+            }
             val searchTool = SearchToolsTool(catalog, context)
             catalog.register(
                 CatalogTool(
@@ -197,7 +213,7 @@ class TravelToolEnvironment private constructor(
             catalog.coreToolIds().forEach {
                 context.append(ToolAvailabilityContext(it, ToolAvailabilitySource.CORE))
             }
-            val environment = TravelToolEnvironment(catalog, providers)
+            val environment = TravelToolEnvironment(catalog, didi, providers)
             environment to ToolLoadReport(catalog.all().size, errors)
         }
 

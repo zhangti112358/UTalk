@@ -279,6 +279,33 @@ class VoiceConversationController(
         }
     }
 
+    @Synchronized
+    fun busyForReminder(): Boolean = active && (state != VoiceConversationState.LISTENING ||
+        capturingAsr != null || agentRunning || player != null || pendingSpeech != null || pendingTranscript != null)
+
+    /** 已确定的短句沿用当前播放链路，支持 VAD 打断，不再次请求模型。 */
+    @Synchronized
+    fun speakReminder(text: String): Boolean {
+        if (!active || busyForReminder()) return false
+        responseText = StringBuilder(text)
+        playbackFailed = false
+        val output = ensurePlayerLocked()
+        output.appendText(text)
+        output.finish()
+        return true
+    }
+
+    @Synchronized
+    fun tryReminder(start: (AgentEventListener) -> Boolean): Boolean {
+        if (!active || busyForReminder()) return false
+        if (!start(AgentEventListener(::handleAgentEvent))) return false
+        agentRunning = true
+        playbackFailed = false
+        responseText = StringBuilder()
+        changeStateLocked(VoiceConversationState.THINKING)
+        return true
+    }
+
     private fun startAgentLocked(transcript: String) {
         agentRunning = true
         playbackFailed = false

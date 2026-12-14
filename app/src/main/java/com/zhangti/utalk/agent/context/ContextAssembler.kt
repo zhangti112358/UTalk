@@ -12,6 +12,7 @@ class ContextAssembler(
     private val catalog: ToolCatalog,
     pipeline: ContextPipeline? = null,
     private val budgetConfig: ContextBudgetConfig = ContextBudgetConfig(),
+    private val appSummary: () -> String? = { null },
 ) {
     private val estimator = CalibratedTokenEstimator(ConservativeTokenEstimator { id ->
         catalog.get(id)?.let { ToolDefinitionAdapter.toLlmTool(it.tool.definition) }
@@ -28,7 +29,9 @@ class ContextAssembler(
     }
 
     fun assembleWithReport(snapshot: AgentContextSnapshot): AssembledContext {
-        val context = pipeline.apply(snapshot)
+        // 实时快照仅用于当前请求，避免轮询数据不断累积进对话。
+        val live = appSummary()?.let { AgentContextSnapshot(snapshot.items + SystemPromptContext(it)) } ?: snapshot
+        val context = pipeline.apply(live)
         val messages = context.items.mapNotNull { item ->
             when (item) {
                 is ImageContext -> LlmMessage(
@@ -37,7 +40,8 @@ class ContextAssembler(
                     images = listOf(LlmImage(item.path)),
                 )
                 is SystemPromptContext -> LlmMessage(LlmRole.SYSTEM, item.text)
-                is UserInputContext -> LlmMessage(LlmRole.USER, item.text)
+                is AttentionContext -> LlmMessage(LlmRole.SYSTEM, item.text)
+                is UserInputContext, is ScheduledTaskContext -> LlmMessage(LlmRole.USER, (item as TurnInput).text)
                 is AssistantOutputContext -> LlmMessage(
                     role = LlmRole.ASSISTANT,
                     content = item.text,
@@ -63,18 +67,19 @@ class ContextAssembler(
                 )
             }
         }
+        val proactive = context.items.filterIsInstance<TurnInput>().lastOrNull() is AttentionContext
         val toolIds = context.items.filterIsInstance<ToolAvailabilityContext>()
             .map { it.toolId }
             .distinct()
-        val tools = toolIds.mapNotNull(catalog::get)
+        val tools = if (proactive) emptyList() else toolIds.mapNotNull(catalog::get)
             .map { ToolDefinitionAdapter.toLlmTool(it.tool.definition) }
-        val before = estimator.estimate(snapshot.items)
+        val before = estimator.estimate(live.items)
         val after = estimator.estimate(context.items)
         check(after.total <= budgetConfig.hardInputLimit) {
             "上下文估算已接近模型硬上限，未发送请求；完整历史仍保留。请开启新会话或减少当前输入。"
         }
         return AssembledContext(LlmRequest(messages = messages, tools = tools, maxTokens = budgetConfig.outputReserve),
-            ContextProjectionReport.between(snapshot, context).copy(budget = ContextBudgetReport(
+            ContextProjectionReport.between(live, context).copy(budget = ContextBudgetReport(
                 before, after, budgetConfig, if (defaultPipeline) policy.lastDecision else listOf("使用自定义上下文策略"), estimator.factor,
             )))
     }

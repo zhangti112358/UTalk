@@ -51,7 +51,7 @@ class ConservativeTokenEstimator(
                 is ToolAvailabilityContext -> if (seen.add(item.toolId)) resolveTool(item.toolId)?.let {
                     definitions += text(it.name) + text(it.description) + text(mapper.writeValueAsString(it.schema)) + 24
                 }
-                is UserInputContext -> { dialogue += text(item.text); messages++ }
+                is TurnInput -> { dialogue += text(item.text); messages++ }
                 is AssistantOutputContext -> {
                     dialogue += text(item.text.orEmpty()); messages++
                     tools += item.toolCalls.sumOf { text(it.name) + text(it.id) + text(it.arguments) + 16 }

@@ -21,3 +21,5 @@
 - `ContextProtection.kt`：定义跨轮任务保护接口，第一版保护成功预估且尚未下单的打车轮次。
 
 `ImageContext` 独立保存原图引用和拍摄时间。后续每次模型调用仍包含图片，不以助手描述代替原图；图片只映射为 user 消息，并放在完整工具结果之后。
+
+TurnInput 包含用户输入、主动提醒和定时任务。AttentionContext 关闭工具，ScheduledTaskContext 可按需调用工具。

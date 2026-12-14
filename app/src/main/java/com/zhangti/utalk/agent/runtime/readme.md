@@ -12,3 +12,9 @@
 - `ToolCallAccumulator.kt`：按照工具调用的稳定索引合并流式返回的名称、ID 和参数分片。
 - `TextAgentSession.kt`：文字与语音共用的 Agent 会话门面，每次创建全新内存上下文和持久化历史记录器，并允许语音层写入播报打断事实。
 - `CommonInfoPrompt.kt`：把设置页保存的少量常用信息作为参考资料附加到新会话的系统提示词。
+
+- AgentScheduler.kt 在会话空闲时交付提醒，语音模式委托 tryReminder 判断是否可以开口。默认提醒策略见 TextAgentSession 的系统提示词。
+
+TextAgentSession.recordReminder 在会话空闲时将到期文字作为提醒事件和已交付回复记录。关闭连接池在后台线程执行。
+
+ScheduledTaskRunner.kt 在独立会话复用主 Agent 循环，和前台轮次共用公平锁。任务指令需包含必要参数，执行时不自动恢复原对话。

@@ -12,6 +12,8 @@ import com.zhangti.utalk.agent.context.SystemPromptContext
 import com.zhangti.utalk.agent.context.ToolAvailabilityContext
 import com.zhangti.utalk.agent.context.ToolResultContext
 import com.zhangti.utalk.agent.context.UserInputContext
+import com.zhangti.utalk.agent.context.AttentionContext
+import com.zhangti.utalk.agent.context.ScheduledTaskContext
 import com.zhangti.utalk.agent.tool.local.DeviceLocation
 import com.zhangti.utalk.agent.context.AssembledContext
 import com.zhangti.utalk.agent.debug.DebugRepository
@@ -119,6 +121,12 @@ class SqliteHistoryStore(context: Context, databaseName: String = DATABASE_NAME)
             put("occurred_at", occurredAtMillis)
             when (item) {
                 is SystemPromptContext -> { put("kind", "system"); put("content", item.text) }
+                is ScheduledTaskContext -> {
+                    put("kind", "scheduled_task"); put("content", item.text)
+                }
+                is AttentionContext -> {
+                    put("kind", "attention"); put("content", item.text)
+                }
                 is UserInputContext -> {
                     put("kind", "user"); put("content", item.text); put("search_text", item.text)
                 }

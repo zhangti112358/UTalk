@@ -15,7 +15,14 @@ data class ImageContext(val path: String, val capturedAt: String) : AgentContext
 
 data class SystemPromptContext(val text: String) : AgentContextItem
 
-data class UserInputContext(val text: String) : AgentContextItem
+sealed interface TurnInput : AgentContextItem { val text: String }
+
+data class UserInputContext(override val text: String) : TurnInput
+
+/** 任务内容来自创建时保存的用户委托，执行时允许查询工具。 */
+data class ScheduledTaskContext(override val text: String) : TurnInput
+
+data class AttentionContext(override val text: String) : TurnInput
 
 data class AssistantOutputContext(
     val text: String?,

@@ -154,6 +154,15 @@ class StreamingTtsPlayer(
 
     private fun drainAndComplete(expectedTrack: AudioTrack) {
         try {
+            // 短句可能不足 AudioTrack 的起播阈值。尾部补静音，只统计原始语音帧。
+            synchronized(lock) {
+                if (interrupted || track !== expectedTrack) return
+                val missing = expectedTrack.bufferSizeInFrames - writtenFrames
+                if (writtenFrames > 0 && missing > 0) {
+                    val padding = ByteArray(missing.toInt() * 2)
+                    expectedTrack.write(padding, 0, padding.size, AudioTrack.WRITE_NON_BLOCKING)
+                }
+            }
             val deadline = System.currentTimeMillis() + DRAIN_TIMEOUT_MS
             while (!interrupted && System.currentTimeMillis() < deadline) {
                 val done = synchronized(lock) {
@@ -165,14 +174,17 @@ class StreamingTtsPlayer(
         } catch (_: InterruptedException) {
             // 直接释放。
         } finally {
-            val notify = synchronized(lock) {
-                if (interrupted || track !== expectedTrack) false
+            val complete = synchronized(lock) {
+                if (interrupted || track !== expectedTrack) null
                 else {
+                    val played = playbackFramesLocked()
+                    android.util.Log.d("UTalkAudio", "drain played=$played written=$writtenFrames")
                     releaseTrackLocked()
-                    true
+                    writtenFrames > 0 && played >= writtenFrames
                 }
             }
-            if (notify) listener.onPlaybackCompleted()
+            if (complete == true) listener.onPlaybackCompleted()
+            if (complete == false) listener.onPlaybackError(IllegalStateException("语音未播放完成"))
         }
     }
 

@@ -228,6 +228,8 @@ private fun RequestCard(repository: DebugRepository, summary: DebugRequestSummar
 }
 
 private fun eventTitle(kind: String): String = when (kind) {
+    "scheduled_task" -> "定时任务"
+    "attention" -> "主动提醒"
     "user" -> "用户输入"
     "assistant" -> "模型输出"
     "system" -> "系统提示词"

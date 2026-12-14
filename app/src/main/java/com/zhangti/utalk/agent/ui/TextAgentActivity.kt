@@ -1,6 +1,17 @@
 package com.zhangti.utalk.agent.ui
 
 import android.Manifest
+import android.net.Uri
+import android.provider.Settings
+import com.zhangti.utalk.attention.trigger.TimeTriggers
+import com.zhangti.utalk.attention.delivery.ReminderDelivery
+import android.os.Build
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import com.zhangti.utalk.agent.runtime.AgentScheduler
+import com.zhangti.utalk.apps.didi.ui.RideCard
+import com.zhangti.utalk.attention.RideReminderService
+import kotlinx.coroutines.delay
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -252,6 +263,92 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
         if (granted) enableVoice() else status = "未授予麦克风权限"
     }
 
+    val lifecycle = (androidContext as ComponentActivity).lifecycle
+    val phase by lifecycle.currentStateFlow.collectAsState()
+    val foreground = phase.isAtLeast(Lifecycle.State.RESUMED)
+    val session = if (ready) sessionRef.get() else null
+    val app = session?.didi
+    val timers = remember { TimeTriggers.get(androidContext) }
+    val scheduled by timers.pending.collectAsState()
+    val inbox by timers.inbox.collectAsState()
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) addLine(LineRole.EVENT, "通知权限未开启，后台提醒文字会在返回对话时显示")
+    }
+    var asked by remember { mutableStateOf(false) }
+    val rideRules = app?.attention?.rules?.collectAsState()?.value.orEmpty()
+    val hasReminders = scheduled.isNotEmpty() || rideRules.isNotEmpty()
+    DisposableEffect(foreground, session) {
+        ReminderDelivery.foreground = foreground
+        ReminderDelivery.voiceOutput = { voiceRef.get()?.speakReminder(it) == true }
+        ReminderDelivery.busy = { session?.isRunning == true || voiceRef.get()?.busyForReminder() == true }
+        onDispose {
+            ReminderDelivery.foreground = false
+            ReminderDelivery.busy = null
+            ReminderDelivery.voiceOutput = null
+        }
+    }
+    LaunchedEffect(foreground, hasReminders) {
+        if (foreground && hasReminders && Build.VERSION.SDK_INT >= 33 && !asked &&
+            ContextCompat.checkSelfPermission(androidContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            asked = true
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(foreground) {
+        if (foreground) withContext(Dispatchers.IO) { timers.restore() }
+    }
+    LaunchedEffect(inbox, foreground, session, running) {
+        if (!foreground || session == null || running) return@LaunchedEffect
+        for (item in inbox) {
+            val text = item.result ?: item.content
+            if (!session.recordReminder(text, item.result?.let { item.content })) break
+            if (item.result == null) addLine(LineRole.EVENT, "提醒 · $text")
+            else {
+                addLine(LineRole.EVENT, "定时任务 · ${item.content}")
+                addLine(LineRole.ASSISTANT, text)
+            }
+            timers.acknowledge(item)
+        }
+    }
+    if (app != null) {
+        DisposableEffect(app, foreground) {
+            app.visible = foreground
+            onDispose { app.visible = false }
+        }
+        LaunchedEffect(app, rideRules.isNotEmpty(), foreground) {
+            if (rideRules.isEmpty() || !foreground) return@LaunchedEffect
+            runCatching { androidContext.startForegroundService(Intent(androidContext, RideReminderService::class.java)) }
+                .onFailure { addLine(LineRole.EVENT, "后台跟踪启动失败，请保持对话页打开") }
+        }
+        val pending by app.attention.pending.collectAsState()
+        val scheduler = remember(session) { AgentScheduler(session) }
+        LaunchedEffect(pending, foreground, running) {
+            val reminder = pending ?: return@LaunchedEffect
+            if (!foreground || running) return@LaunchedEffect
+            while (app.attention.pending.value == reminder && app.visible) {
+                val voice = voiceRef.get()?.takeIf { ReminderDelivery.audible(androidContext) }
+                if (voiceRef.get()?.busyForReminder() == true) {
+                    delay(250)
+                    continue
+                }
+                if (scheduler.dispatch(reminder, voice, AgentEventListener { event ->
+                    mainHandler.post {
+                        handleAgentEvent(event)
+                        if (event is AgentEvent.Completed && event.text.isNotBlank()) {
+                            ReminderDelivery.deliver(androidContext, reminder.rule.source, event.text)
+                        }
+                    }
+                })) {
+                    running = true
+                    status = "正在提醒…"
+                    addLine(LineRole.EVENT, "接驾提醒 · ${reminder.fact}")
+                    break
+                }
+                delay(250)
+            }
+        }
+    }
+
     val listState = rememberLazyListState()
     LaunchedEffect(lines.size, streamingText) {
         val count = lines.size + if (streamingText.isNotEmpty()) 1 else 0
@@ -348,6 +445,13 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
+            if (foreground && scheduled.isNotEmpty() && Build.VERSION.SDK_INT >= 31 && !timers.exact) {
+                TextButton(onClick = {
+                    androidContext.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:${androidContext.packageName}")))
+                }) { Text("定时提醒可能延迟，允许精确闹钟") }
+            }
+            if (app != null) RideCard(app, foreground)
             val inputStatus = voicePartial.takeIf(String::isNotBlank)?.let { "识别中：$it" }
                 ?: status.takeUnless { it == "就绪" || it.startsWith("已加载 ") }
             if (!inputStatus.isNullOrBlank()) {

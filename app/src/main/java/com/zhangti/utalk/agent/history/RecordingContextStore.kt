@@ -3,7 +3,7 @@ package com.zhangti.utalk.agent.history
 import com.zhangti.utalk.agent.context.AgentContextItem
 import com.zhangti.utalk.agent.context.AgentContextSnapshot
 import com.zhangti.utalk.agent.context.AgentContextStore
-import com.zhangti.utalk.agent.context.UserInputContext
+import com.zhangti.utalk.agent.context.TurnInput
 import com.zhangti.utalk.agent.tool.local.CurrentLocationSource
 import com.zhangti.utalk.agent.tool.local.DeviceLocation
 import java.util.UUID
@@ -22,7 +22,7 @@ class RecordingContextStore(
 
     @Synchronized
     override fun append(item: AgentContextItem) {
-        if (item is UserInputContext) {
+        if (item is TurnInput) {
             turn++
             turnLocations.keys.removeAll { it < turn - 1 }
         }
@@ -30,7 +30,7 @@ class RecordingContextStore(
         turnLocations[turn]?.let { history.updateTurnLocation(sessionId, turn, it) }
         active.append(item)
         val source = locationSource
-        if (item is UserInputContext && source != null) {
+        if (item is TurnInput && source != null) {
             val turnToLocate = turn
             Thread({
                 runCatching { runBlocking { source.read() } }
