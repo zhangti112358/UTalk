@@ -2,6 +2,10 @@ package com.zhangti.utalk.agent.bootstrap
 
 import android.content.Context
 import com.zhangti.utalk.apps.didi.DidiApp
+import com.zhangti.utalk.apps.host.AppWorkspace
+import com.zhangti.utalk.apps.host.appTools
+import com.zhangti.utalk.apps.maps.MapApp
+import com.zhangti.utalk.map.AmapRoutePlanner
 import com.zhangti.utalk.attention.attentionTools
 import com.zhangti.utalk.attention.trigger.TimeTriggers
 import com.zhangti.utalk.AppConfig
@@ -17,10 +21,10 @@ import com.zhangti.utalk.agent.tool.catalog.ToolMetadata
 import com.zhangti.utalk.agent.tool.catalog.ToolRisk
 import com.zhangti.utalk.agent.tool.discovery.SearchToolsTool
 import com.zhangti.utalk.agent.tool.catalog.TravelToolExposurePolicy
-import com.zhangti.utalk.agent.tool.local.AndroidCurrentLocationSource
+import com.zhangti.utalk.location.AndroidCurrentLocationSource
 import com.zhangti.utalk.agent.tool.local.CurrentLocationTool
 import com.zhangti.utalk.agent.tool.local.CurrentTimeTool
-import com.zhangti.utalk.agent.tool.local.LocationPermissionGate
+import com.zhangti.utalk.location.LocationPermissionGate
 import com.zhangti.utalk.agent.tool.local.PhotoCaptureSource
 import com.zhangti.utalk.agent.tool.local.TakePhotoTool
 import com.zhangti.utalk.agent.tool.mcp.McpServerConfig
@@ -44,9 +48,13 @@ data class ToolLoadReport(
 class TravelToolEnvironment private constructor(
     val catalog: ToolCatalog,
     val didi: DidiApp?,
+    val workspace: AppWorkspace?,
     private val providers: List<McpToolProvider>,
 ) : Closeable {
-    override fun close() = providers.forEach { runCatching { it.close() } }
+    override fun close() {
+        workspace?.close()
+        providers.forEach { runCatching { it.close() } }
+    }
 
     companion object {
         suspend fun load(
@@ -112,9 +120,17 @@ class TravelToolEnvironment private constructor(
                 }
             }
 
-            val locationTool = CurrentLocationTool(
-                AndroidCurrentLocationSource(appContext, locationPermissionGate)
-            )
+            val source = AndroidCurrentLocationSource(appContext, locationPermissionGate)
+            val locationTool = CurrentLocationTool(source)
+            val workspace = if (scheduled) null else AppWorkspace(didi,
+                MapApp(source, AmapRoutePlanner(appContext.applicationContext)))
+            if (workspace != null) appTools(workspace).forEach { tool ->
+                catalog.register(CatalogTool(
+                    ToolMetadata(tool.definition.name, "UTalk", ToolDomain.SYSTEM,
+                        tool.definition.description.orEmpty(), core = true, risk = ToolRisk.AGENT_DECIDES),
+                    tool,
+                ))
+            }
             catalog.register(
                 CatalogTool(
                     metadata = ToolMetadata(
@@ -213,7 +229,7 @@ class TravelToolEnvironment private constructor(
             catalog.coreToolIds().forEach {
                 context.append(ToolAvailabilityContext(it, ToolAvailabilitySource.CORE))
             }
-            val environment = TravelToolEnvironment(catalog, didi, providers)
+            val environment = TravelToolEnvironment(catalog, didi, workspace, providers)
             environment to ToolLoadReport(catalog.all().size, errors)
         }
 

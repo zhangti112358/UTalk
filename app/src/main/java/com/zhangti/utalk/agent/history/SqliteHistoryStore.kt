@@ -14,7 +14,7 @@ import com.zhangti.utalk.agent.context.ToolResultContext
 import com.zhangti.utalk.agent.context.UserInputContext
 import com.zhangti.utalk.agent.context.AttentionContext
 import com.zhangti.utalk.agent.context.ScheduledTaskContext
-import com.zhangti.utalk.agent.tool.local.DeviceLocation
+import com.zhangti.utalk.location.DeviceLocation
 import com.zhangti.utalk.agent.context.AssembledContext
 import com.zhangti.utalk.agent.debug.DebugRepository
 import com.zhangti.utalk.agent.debug.DebugSession

@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.zhangti.utalk.agent.context.ScheduledTaskContext
-import com.zhangti.utalk.agent.tool.local.LocationPermissionGate
+import com.zhangti.utalk.location.LocationPermissionGate
 import com.zhangti.utalk.agent.tool.local.PhotoCaptureSource
 import com.zhangti.utalk.attention.trigger.TimeReminder
 import com.zhangti.utalk.attention.trigger.TimeTriggers.Companion.TAG

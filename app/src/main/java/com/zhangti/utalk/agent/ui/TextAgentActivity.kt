@@ -9,7 +9,8 @@ import android.os.Build
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
 import com.zhangti.utalk.agent.runtime.AgentScheduler
-import com.zhangti.utalk.apps.didi.ui.RideCard
+import com.zhangti.utalk.apps.host.AppDeck
+import com.zhangti.utalk.apps.host.AppMenu
 import com.zhangti.utalk.attention.RideReminderService
 import kotlinx.coroutines.delay
 import android.content.Intent
@@ -268,6 +269,8 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
     val foreground = phase.isAtLeast(Lifecycle.State.RESUMED)
     val session = if (ready) sessionRef.get() else null
     val app = session?.didi
+    val workspace = session?.workspace
+    val layout = workspace?.host?.state?.collectAsState()?.value
     val timers = remember { TimeTriggers.get(androidContext) }
     val scheduled by timers.pending.collectAsState()
     val inbox by timers.inbox.collectAsState()
@@ -385,6 +388,8 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
         val text = input.trim()
         if (text.isEmpty()) return
         input = ""
+        focusManager.clearFocus()
+        keyboard?.hide()
         streamingText = ""
         running = true
         status = "思考中…"
@@ -397,13 +402,14 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
             .fillMaxSize()
             .safeDrawingPadding(),
     ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        if (layout?.full == null) Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text("UTalk", style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f))
+                if (workspace != null) AppMenu(workspace)
                 TextButton(onClick = {
                     focusManager.clearFocus()
                     keyboard?.hide()
@@ -412,6 +418,13 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
             }
             PhotoCapturePanel(photoCapture)
         }
+        if (workspace != null && layout != null) {
+            AppDeck(workspace, layout, foreground) {
+                MicrophoneToggle(active = voiceEnabled, enabled = ready && (!running || voiceEnabled),
+                    onClick = { toggleVoice() })
+            }
+        }
+        if (layout?.full != null) return@Column
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -451,7 +464,6 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
                         Uri.parse("package:${androidContext.packageName}")))
                 }) { Text("定时提醒可能延迟，允许精确闹钟") }
             }
-            if (app != null) RideCard(app, foreground)
             val inputStatus = voicePartial.takeIf(String::isNotBlank)?.let { "识别中：$it" }
                 ?: status.takeUnless { it == "就绪" || it.startsWith("已加载 ") }
             if (!inputStatus.isNullOrBlank()) {

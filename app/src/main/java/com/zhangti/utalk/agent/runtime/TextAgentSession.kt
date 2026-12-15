@@ -19,8 +19,8 @@ import com.zhangti.utalk.agent.llm.DeepSeekLlm
 import com.zhangti.utalk.agent.history.RecordingContextStore
 import com.zhangti.utalk.agent.history.SqliteHistoryStore
 import com.zhangti.utalk.agent.tool.execution.CatalogToolInvoker
-import com.zhangti.utalk.agent.tool.local.LocationPermissionGate
-import com.zhangti.utalk.agent.tool.local.AndroidCurrentLocationSource
+import com.zhangti.utalk.location.LocationPermissionGate
+import com.zhangti.utalk.location.AndroidCurrentLocationSource
 import com.zhangti.utalk.agent.tool.local.PhotoCaptureSource
 import com.zhangti.utalk.settings.SettingsRepository
 import java.io.Closeable
@@ -38,6 +38,7 @@ class TextAgentSession private constructor(
     @Volatile private var currentRun: AgentCancellation? = null
 
     val didi get() = tools.didi
+    val workspace get() = tools.workspace
 
     override fun send(text: String, listener: AgentEventListener) = send(UserInputContext(text), listener)
 
@@ -133,7 +134,7 @@ class TextAgentSession private constructor(
                 timeoutMillis = 5_000,
             )
             val context = RecordingContextStore(InMemoryAgentContextStore(), history, metadataLocation)
-            val prompt = if (scheduled) SYSTEM_PROMPT + "\n" + TASK_PROMPT else SYSTEM_PROMPT
+            val prompt = if (scheduled) SYSTEM_PROMPT + "\n" + TASK_PROMPT else SYSTEM_PROMPT + "\n" + UI_PROMPT
             context.append(SystemPromptContext(CommonInfoPrompt.append(prompt, SettingsRepository.commonInfo())))
             val (environment, report) = TravelToolEnvironment.load(
                 context,
@@ -146,7 +147,7 @@ class TextAgentSession private constructor(
                 onProgress = onProgress,
             )
             val llm = DeepSeekLlm()
-            val assembler = ContextAssembler(environment.catalog, appSummary = { environment.didi?.summary() })
+            val assembler = ContextAssembler(environment.catalog, appSummary = { environment.workspace?.summary() ?: environment.didi?.summary() })
             var requestId: Long? = null
             val loop = AgentLoop(
                 context = context,
@@ -165,6 +166,12 @@ class TextAgentSession private constructor(
             )
             return TextAgentSession(llm, environment, context, loop, history, context.sessionId) to report
         }
+
+        private val UI_PROMPT = """
+            用 app_display 打开、收起、关闭、全屏显示地图或滴滴。关闭界面不等于取消订单。用户说“这个”参考界面快照。单纯打开地图恢复已有地图，首次自动定位；要看当前位置用 map_show here。
+            用户要看某地、找周边多个地点时，先用高德查询真实坐标，再用 map_show places 展示，保持口述和标号顺序一致。不得猜测经纬度。打车内部查地点、只问地址或用户明确不要地图时不打开地图。
+            从 A 到 B 怎么走或要看路线时核实两端坐标，直接用 map_show drive 或 walk 规划并显示，按其结果回答。仅当需要分步指引或绘图失败时再查高德 MCP 路线。换方式可复用快照中已核实的起终点。放大缩小、移动、看第几个地点用 map_show，保留其余标记。明确切换到无关话题时可隐藏临时地图，不要自动隐藏滴滴。
+        """.trimIndent()
 
         private const val TASK_PROMPT = "这是用户之前委托的定时任务，现已到期。现在执行，按需调用工具，直接回复简短、适合播报的最终结果。新闻必须用 web_search 核实日期和来源。不要重新定时。定时触发不代表用户确认下单或取消订单。工具不可用时如实说明。"
 

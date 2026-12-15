@@ -4,7 +4,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import org.json.JSONObject
 
-data class Point(val lat: Double, val lng: Double)
+typealias Point = com.zhangti.utalk.location.Point
 
 enum class Stage(val label: String) {
     MATCHING("正在匹配司机"), PICKUP("司机接驾中"), ARRIVED("司机已到达"),
@@ -22,10 +22,18 @@ data class Ride(
     val driver: Point? = null,
     val eta: Int? = null,
     val stale: Boolean = false,
+    val end: Point? = null,
+    val name: String = "",
+    val phone: String = "",
+    val distanceKm: Double? = null,
+    val tripMinutes: Int? = null,
+    val updatedAt: Long = 0,
+    val driverAt: Long = 0,
 ) {
     val title: String get() = when {
         stale -> "正在重新获取订单"
         stage == Stage.PICKUP && eta != null -> "约 $eta 分钟到上车点"
+        stage == Stage.RIDING && tripMinutes != null -> "约 $tripMinutes 分钟到目的地"
         else -> stage.label
     }
 }
@@ -52,8 +60,11 @@ class RideResult(result: CallToolResult) {
     fun driverPoint() = point(data, true)
 
     fun created(id: String): Ride {
-        val from = data.optJSONObject("from")
-        return Ride(id, from?.string("name").orEmpty(), data.optJSONObject("to")?.string("name").orEmpty(), point(from))
+        val trip = data.optJSONObject("trip")
+        val from = trip?.optJSONObject("pickup") ?: data.optJSONObject("from")
+        val to = trip?.optJSONObject("dropoff") ?: data.optJSONObject("to")
+        return Ride(id, from?.string("name").orEmpty(), to?.string("name").orEmpty(), point(from),
+            end = point(to), updatedAt = System.currentTimeMillis())
     }
 
     fun update(old: Ride): Ride? {
@@ -77,6 +88,8 @@ class RideResult(result: CallToolResult) {
         val driver = data.optJSONObject("driver")
         val minutes = data.optJSONObject("map")?.string("eta")?.removeSuffix("分钟")?.trim()?.toDoubleOrNull()
             ?: Regex("([0-9]+(?:[.][0-9]+)?) *分钟").find(text)?.groupValues?.get(1)?.toDoubleOrNull()
+        val distance = data.optJSONObject("map")?.string("distanceKm")?.removeSuffix("公里")?.trim()?.toDoubleOrNull()
+            ?: Regex("""([0-9]+(?:[.][0-9]+)?) *公里""").find(text)?.groupValues?.get(1)?.toDoubleOrNull()
         val fresh = created(old.id)
         val plate = driver?.string("carPlate") ?: field("车牌")
         val reset = stage == Stage.MATCHING || (plate != null && plate != old.plate)
@@ -84,7 +97,12 @@ class RideResult(result: CallToolResult) {
             stage = stage, stale = false,
             pickup = fresh.pickup.ifBlank { old.pickup },
             destination = fresh.destination.ifBlank { old.destination },
-            start = fresh.start ?: old.start,
+            start = fresh.start ?: old.start, end = fresh.end ?: old.end,
+            updatedAt = fresh.updatedAt,
+            name = driver?.string("name") ?: field("司机称呼") ?: if (reset) "" else old.name,
+            phone = driver?.string("phone") ?: field("联系电话") ?: if (reset) "" else old.phone,
+            distanceKm = distance?.takeIf { it.isFinite() && it >= 0 && stage in listOf(Stage.PICKUP, Stage.RIDING) },
+            tripMinutes = minutes?.takeIf { stage == Stage.RIDING && it in 0.0..1440.0 }?.let { kotlin.math.ceil(it).toInt() },
             eta = minutes?.takeIf { stage == Stage.PICKUP && it in 0.0..1440.0 }?.let { kotlin.math.ceil(it).toInt() },
             car = driver?.string("carModel") ?: field("车型") ?: if (reset) "" else old.car,
             plate = plate ?: if (reset) "" else old.plate,

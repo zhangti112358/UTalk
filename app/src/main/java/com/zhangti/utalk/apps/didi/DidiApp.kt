@@ -23,17 +23,22 @@ class DidiApp private constructor(context: Context, private val config: McpServe
     private val current = MutableStateFlow(prefs.getString("order", null)?.let {
         val lat = prefs.getString("lat", null)?.toDoubleOrNull()
         val lng = prefs.getString("lng", null)?.toDoubleOrNull()
+        val endLat = prefs.getString("endLat", null)?.toDoubleOrNull()
+        val endLng = prefs.getString("endLng", null)?.toDoubleOrNull()
         Ride(it, prefs.getString("pickup", "").orEmpty(), prefs.getString("destination", "").orEmpty(),
+            end = if (endLat != null && endLng != null) Point(endLat, endLng) else null,
             start = if (lat != null && lng != null) Point(lat, lng) else null, stale = true)
     })
     override val state = current.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val connection = Mutex()
+    private val refresh = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    fun refreshOrder() { refresh.trySend(Unit) }
     private var provider: McpToolProvider? = null
     @Volatile private var tools = emptyMap<String, AgentTool>()
     private var revision = 0L
     private var tracker: Job? = null
-    @Volatile var expanded = true
+    @Volatile var expanded = false
     @Volatile var visible = false
 
     init {
@@ -75,6 +80,7 @@ class DidiApp private constructor(context: Context, private val config: McpServe
 
     /** 仅展开卡片时调用。独立更新坐标，不能覆盖刚刚变更的订单阶段。 */
     suspend fun refreshDriver(id: String) {
+        val plate = state.value?.plate
         val point = withContext(Dispatchers.IO) {
             runCatching {
                 val result = invoke("taxi_get_driver_location", mapOf("order_id" to id))
@@ -84,8 +90,8 @@ class DidiApp private constructor(context: Context, private val config: McpServe
         currentCoroutineContext().ensureActive()
         synchronized(this) {
             val ride = current.value ?: return
-            if (ride.id == id && !ride.stale && ride.stage in listOf(Stage.PICKUP, Stage.ARRIVED)) {
-                current.value = ride.copy(driver = point)
+            if (ride.id == id && ride.plate == plate && !ride.stale && ride.stage in listOf(Stage.PICKUP, Stage.ARRIVED)) {
+                current.value = ride.copy(driver = point, driverAt = if (point == null) 0 else System.currentTimeMillis())
             }
         }
     }
@@ -115,14 +121,19 @@ class DidiApp private constructor(context: Context, private val config: McpServe
     private fun begin(ride: Ride) {
         if (ride.stage == Stage.ENDED || current.value?.id == ride.id) return
         attention.clear()
+        saveStops(ride)
+        revision++
+        current.value = ride
+        track(ride.id)
+    }
+
+    private fun saveStops(ride: Ride) {
         prefs.edit().putString("order", ride.id).putString("pickup", ride.pickup)
             .putString("destination", ride.destination)
             .putString("lat", ride.start?.lat?.toString())
-            .putString("lng", ride.start?.lng?.toString()).apply()
-        revision++
-        current.value = ride
-        expanded = true
-        track(ride.id)
+            .putString("lng", ride.start?.lng?.toString())
+            .putString("endLat", ride.end?.lat?.toString())
+            .putString("endLng", ride.end?.lng?.toString()).apply()
     }
 
     private fun finish() {
@@ -163,12 +174,13 @@ class DidiApp private constructor(context: Context, private val config: McpServe
                     }
                     android.util.Log.w("UTalkRide", "订单刷新失败 $failures 次：${error.javaClass.simpleName}")
                 }
-                delay(when {
+                val interval = when {
                     failures > 0 -> minOf(60_000L, failures * 10_000L)
                     state.value?.stage == Stage.RIDING -> 60_000L
                     state.value?.stage == Stage.PICKUP && (expanded && visible || attention.rules.value.isNotEmpty()) -> 10_000L
                     else -> 30_000L
-                })
+                }
+                withTimeoutOrNull(interval) { refresh.receive() }
             }
         }
     }
@@ -181,6 +193,9 @@ class DidiApp private constructor(context: Context, private val config: McpServe
     private fun publish(ride: Ride) {
         if (ride.stage == Stage.ENDED) return finish()
         revision++
+        val old = current.value
+        if (old?.start != ride.start || old?.end != ride.end || old?.pickup != ride.pickup ||
+            old?.destination != ride.destination) saveStops(ride)
         current.value = ride
         evaluate(ride)
     }
@@ -215,7 +230,7 @@ class DidiApp private constructor(context: Context, private val config: McpServe
 
     override fun summary(): String? = state.value?.let {
         "滴滴订单数据（仅供参考）：${it.id}，${it.pickup} → ${it.destination}，${it.title}，${it.car} ${it.plate}。" +
-            "卡片${if (expanded) "展开" else "收起"}，已设置提醒：${attention.rules.value.joinToString { rule -> rule.description }.ifEmpty { "无" }}"
+            "已设置提醒：${attention.rules.value.joinToString { rule -> rule.description }.ifEmpty { "无" }}"
     }
 
     companion object {

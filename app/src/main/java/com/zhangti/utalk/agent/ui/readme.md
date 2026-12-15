@@ -11,7 +11,7 @@
 - `TextAgentActivity.kt`：应用启动入口并初始化 Agent 会话；顶部进入设置，底部并列提供极简语音开关、单行紧凑且随换行增高的输入框和上箭头发送按钮，工具调用事件继续显示在对话区。
 - `ActivityLocationPermissionGate.kt`：当 Agent 首次调用手机定位工具时显示 Android 定位授权弹窗，并把授权结果返回给工具线程。
 
-TextAgentActivity 在输入框上方挂载 RideCard，前台消费提醒，后台交给 RideReminderService。
+TextAgentActivity 在标题栏提供应用菜单，AppDeck 管理地图和订单卡片，放大后保留语音开关，前台消费提醒，后台交给 RideReminderService。
 
 定时消息从 TimeTriggers.inbox 读取，空闲时写回对话。首次设置提醒申请通知权限，缺少精确闹钟权限时显示设置入口。
 

@@ -17,6 +17,7 @@ object KeyNames {
 
     /** 高德 MCP Key */
     const val AMAP = "amap"
+    const val AMAP_ANDROID = "amap_android"
 
     /** 飞友（VariFlight）MCP Key */
     const val VARIFLIGHT = "variflight"

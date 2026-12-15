@@ -1,9 +1,10 @@
-package com.zhangti.utalk.apps.didi.ui
+package com.zhangti.utalk.location
 
-import com.zhangti.utalk.apps.didi.Point
 import kotlin.math.*
 
-/** 手机系统坐标按 WGS84，滴滴按接入高德的 GCJ02 处理。仅作国内相对方位示意。 */
+/** 地图坐标。平台定位按 WGS84 输入，境内转 GCJ02，滴滴订单坐标直接使用。 */
+data class Point(val lat: Double, val lng: Double)
+
 fun phonePoint(lat: Double, lng: Double): Point {
     if (lng !in 72.004..137.8347 || lat !in 0.8293..55.8271) return Point(lat, lng)
     val x = lng - 105
@@ -20,10 +21,3 @@ fun phonePoint(lat: Double, lng: Double): Point {
     return Point(lat + Math.toDegrees(north * scale / (radius * (1 - eccentricity))),
         lng + Math.toDegrees(east / (radius * cos(radians))))
 }
-
-data class Displacement(val east: Double, val north: Double)
-
-fun Point.relativeTo(origin: Point) = Displacement(
-    (lng - origin.lng) * 111320 * cos(Math.toRadians(origin.lat)),
-    (lat - origin.lat) * 111320
-)

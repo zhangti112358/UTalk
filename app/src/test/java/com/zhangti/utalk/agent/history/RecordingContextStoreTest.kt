@@ -4,7 +4,7 @@ import com.zhangti.utalk.agent.context.AgentContextItem
 import com.zhangti.utalk.agent.context.AssistantOutputContext
 import com.zhangti.utalk.agent.context.InMemoryAgentContextStore
 import com.zhangti.utalk.agent.context.UserInputContext
-import com.zhangti.utalk.agent.tool.local.DeviceLocation
+import com.zhangti.utalk.location.DeviceLocation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

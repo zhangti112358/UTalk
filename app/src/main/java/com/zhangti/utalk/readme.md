@@ -11,3 +11,5 @@
 - `ui/`：预留的公共 UI 组件目录。
 
 持续任务从 [apps](apps/readme.md) 进入，触发规则和后台通知见 [attention](attention/readme.md)。
+
+[location](location/readme.md) 负责手机定位和地图坐标转换，[map](map/readme.md) 封装原生高德地图。

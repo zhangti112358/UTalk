@@ -18,3 +18,5 @@
 TextAgentSession.recordReminder 在会话空闲时将到期文字作为提醒事件和已交付回复记录。关闭连接池在后台线程执行。
 
 ScheduledTaskRunner.kt 在独立会话复用主 Agent 循环，和前台轮次共用公平锁。任务指令需包含必要参数，执行时不自动恢复原对话。
+
+TextAgentSession 在前台注入 UI_PROMPT，每次请求读取 AppWorkspace.summary。界面状态不作为新消息累积。

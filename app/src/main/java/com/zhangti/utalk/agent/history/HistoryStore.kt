@@ -1,7 +1,7 @@
 package com.zhangti.utalk.agent.history
 
 import com.zhangti.utalk.agent.context.AgentContextItem
-import com.zhangti.utalk.agent.tool.local.DeviceLocation
+import com.zhangti.utalk.location.DeviceLocation
 
 /** 完整事件日志与检索的抽象；与送给模型的短上下文分离。 */
 interface HistoryStore {

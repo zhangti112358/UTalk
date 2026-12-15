@@ -5,7 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.zhangti.utalk.agent.context.AssistantOutputContext
 import com.zhangti.utalk.agent.context.ToolResultContext
 import com.zhangti.utalk.agent.context.UserInputContext
-import com.zhangti.utalk.agent.tool.local.DeviceLocation
+import com.zhangti.utalk.location.DeviceLocation
 import com.zhangti.utalk.agent.context.AssembledContext
 import com.zhangti.utalk.agent.context.ContextProjectionReport
 import com.zhangti.utalk.agent.llm.LlmMessage

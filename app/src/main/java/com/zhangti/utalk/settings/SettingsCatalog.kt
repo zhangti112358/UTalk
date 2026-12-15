@@ -10,7 +10,8 @@ object SettingsCatalog {
     val apiKeys = listOf(
         ApiKeyField(KeyNames.DEEPSEEK, "DeepSeek 模型"),
         ApiKeyField(KeyNames.DOUBAO, "豆包语音 ASR / TTS"),
-        ApiKeyField(KeyNames.AMAP, "高德地图"),
+        ApiKeyField(KeyNames.AMAP, "高德地图 MCP"),
+        ApiKeyField(KeyNames.AMAP_ANDROID, "高德 Android 地图 SDK"),
         ApiKeyField(KeyNames.RAIL12306, "12306 火车票 MCP"),
         ApiKeyField(KeyNames.DIDI, "滴滴出行"),
         ApiKeyField(KeyNames.VARIFLIGHT, "飞友航班"),

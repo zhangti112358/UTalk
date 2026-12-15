@@ -1,5 +1,6 @@
 package com.zhangti.utalk.agent.tool.local
 
+import com.zhangti.utalk.location.*
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -17,7 +18,9 @@ class CurrentLocationToolTest {
 
         assertFalse(result.isError == true)
         val text = (result.content.single() as TextContent).text
-        assertTrue(text.contains("116.397128,39.916527"))
+        assertTrue(text.contains("高德坐标"))
+        assertTrue(text.contains("116.403"))
+        assertFalse(text.contains("116.397128,39.916527"))
         assertTrue(text.contains("12 米"))
         assertTrue(text.contains("gps"))
     }

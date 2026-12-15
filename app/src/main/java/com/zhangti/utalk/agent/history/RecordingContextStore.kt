@@ -4,8 +4,8 @@ import com.zhangti.utalk.agent.context.AgentContextItem
 import com.zhangti.utalk.agent.context.AgentContextSnapshot
 import com.zhangti.utalk.agent.context.AgentContextStore
 import com.zhangti.utalk.agent.context.TurnInput
-import com.zhangti.utalk.agent.tool.local.CurrentLocationSource
-import com.zhangti.utalk.agent.tool.local.DeviceLocation
+import com.zhangti.utalk.location.CurrentLocationSource
+import com.zhangti.utalk.location.DeviceLocation
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 
