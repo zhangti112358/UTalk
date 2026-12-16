@@ -26,14 +26,7 @@ fun interface RoutePlanner {
 /** 仅在用户已授权地图 SDK 后按需获取线路，折线不写入模型上下文。 */
 class AmapRoutePlanner(private val context: Context) : RoutePlanner {
     override suspend fun plan(from: Point, to: Point, walking: Boolean): Route = withContext(Dispatchers.IO) {
-        val key = SettingsRepository.resolvedKey(KeyNames.AMAP_ANDROID)
-        check(key.isNotBlank()) { "请在设置中填写高德 Android 地图 Key" }
-        check(context.getSharedPreferences("map_privacy", Context.MODE_PRIVATE).getBoolean("accepted_v1", false)) {
-            "请先在地图卡片启用高德地图，再点重试"
-        }
-        ServiceSettings.updatePrivacyShow(context, true, true)
-        ServiceSettings.updatePrivacyAgree(context, true)
-        ServiceSettings.getInstance().setApiKey(key)
+        prepareMapServices(context)
         try {
             query(from, to, walking)
         } catch (e: com.amap.api.services.core.AMapException) {
@@ -64,4 +57,15 @@ class AmapRoutePlanner(private val context: Context) : RoutePlanner {
     }
 
     private fun List<LatLonPoint>.points() = map { Point(it.latitude, it.longitude) }
+}
+
+internal fun prepareMapServices(context: Context) {
+    val key = SettingsRepository.resolvedKey(KeyNames.AMAP_ANDROID)
+    check(key.isNotBlank()) { "请在设置中填写高德 Android 地图 Key" }
+    check(context.getSharedPreferences("map_privacy", Context.MODE_PRIVATE).getBoolean("accepted_v1", false)) {
+        "请先在地图卡片启用高德地图，再点重试"
+    }
+    ServiceSettings.updatePrivacyShow(context, true, true)
+    ServiceSettings.updatePrivacyAgree(context, true)
+    ServiceSettings.getInstance().setApiKey(key)
 }

@@ -13,3 +13,9 @@
 定时执行时仅加载标为只读的 MCP 工具，不注册拍照和 Attention 工具，避免后台操作订单或循环创建任务。
 
 前台创建 AppWorkspace，注册常驻 app_display、map_show。后台定时任务不创建容器。
+
+TravelToolEnvironment.kt 为地图和地点工具提供同一份收藏仓库，定时会话仅注册地点查询。
+
+TravelToolEnvironment.kt 从 PersonalDatabase 获取共享仓库。前台注册四个常驻联系人工具，后台仅查询。
+
+TravelToolEnvironment.kt 为每个前台会话创建独立的 EmailTools，定时任务不注册。

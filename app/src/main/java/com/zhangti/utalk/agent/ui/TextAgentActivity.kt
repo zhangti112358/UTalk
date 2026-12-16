@@ -1,6 +1,8 @@
 package com.zhangti.utalk.agent.ui
 
 import android.Manifest
+import com.zhangti.utalk.agent.tool.email.MailDraft
+import androidx.compose.runtime.rememberCoroutineScope
 import android.net.Uri
 import android.provider.Settings
 import com.zhangti.utalk.attention.trigger.TimeTriggers
@@ -110,10 +112,11 @@ class TextAgentActivity : ComponentActivity() {
 
 private enum class LineRole { USER, ASSISTANT, EVENT }
 
-private data class ChatLine(val id: Long, val role: LineRole, val text: String)
+private data class ChatLine(val id: Long, val role: LineRole, val text: String, val card: MailDraft? = null)
 
 @Composable
 private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, photoCapture: PhotoCaptureCoordinator) {
+    val mailScope = rememberCoroutineScope()
     val androidContext = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -142,6 +145,12 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
                 addLine(LineRole.EVENT, "调用工具：${event.name}")
             }
             is AgentEvent.ToolFinished -> {
+                if (event.name == "email_prepare" && !event.isError) {
+                    sessionRef.get()?.email?.draft?.let {
+                        if (lines.none { line -> line.card === it })
+                            lines = lines + ChatLine(nextId++, LineRole.EVENT, "", it)
+                    }
+                }
                 status = if (event.isError) "工具返回错误，正在处理…" else "工具完成，继续思考…"
             }
             is AgentEvent.Completed -> {
@@ -447,7 +456,11 @@ private fun AgentScreen(locationPermissionGate: ActivityLocationPermissionGate, 
                     }
                 }
             }
-            items(lines, key = { it.id }) { ChatLineBubble(it) }
+            items(lines, key = { it.id }) { line ->
+                val email = session?.email
+                if (line.card != null && email != null) EmailCard(line.card, email, mailScope, !running)
+                else ChatLineBubble(line)
+            }
             if (streamingText.isNotEmpty()) {
                 item { ChatLineBubble(ChatLine(-1, LineRole.ASSISTANT, "$streamingText▍")) }
             }

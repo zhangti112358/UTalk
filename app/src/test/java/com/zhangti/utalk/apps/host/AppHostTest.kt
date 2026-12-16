@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AppHostTest {
+    @Test fun contactsUseFullScreenAndKeepRide() {
+        val host = AppHost()
+        host.display(AppId.DIDI, Display.EXPANDED)
+        host.display(AppId.CONTACTS, Display.EXPANDED)
+        assertEquals(AppId.CONTACTS, host.state.value.full)
+        assertEquals(Display.COMPACT, host.state.value[AppId.DIDI])
+        host.back()
+        assertEquals(Display.COMPACT, host.state.value[AppId.CONTACTS])
+    }
+
     @Test fun matchingOrderSurvivesMapAndBack() {
         val host = AppHost()
         host.display(AppId.DIDI, Display.EXPANDED)

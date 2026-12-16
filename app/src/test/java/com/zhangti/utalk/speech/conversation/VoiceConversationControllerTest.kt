@@ -17,6 +17,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceConversationControllerTest {
+    @Test fun spokenMailPreviewThenNaturalReply() {
+        val audio = FakeAudioSource()
+        val asr = FakeAsr()
+        val agent = FakeAgent()
+        val players = FakePlayerFactory()
+        val voice = VoiceConversationController(agent = agent, listener = FakeVoiceListener(),
+            audioSource = audio, vad = FakeVad(), asr = asr, playerFactory = players)
+        fun speak(text: String) {
+            audio.emit(byteArrayOf(1, 1))
+            audio.emit(byteArrayOf(2, 2))
+            asr.emitResult(text, isFinal = true)
+            asr.complete()
+        }
+        voice.start()
+        speak("给自己发封邮件")
+        agent.emit(AgentEvent.ToolStarted("email_prepare"))
+        agent.emit(AgentEvent.ToolFinished("email_prepare", false))
+        val preview = "发给自己的邮件，主题和正文都是测试。现在发送吗？"
+        agent.emit(AgentEvent.TextDelta(preview))
+        agent.emit(AgentEvent.Completed(preview))
+        assertEquals(preview, players.player.text.toString())
+        speak("行，没问题")
+        assertEquals("行，没问题", agent.lastInput)
+        agent.emit(AgentEvent.ToolFinished("email_send", false))
+        agent.emit(AgentEvent.TextDelta("邮件已发送"))
+        assertEquals("邮件已发送", players.player.text.toString())
+        voice.close()
+    }
+
     @Test
     fun `attention waits for speech and uses the existing player`() {
         val audio = FakeAudioSource()

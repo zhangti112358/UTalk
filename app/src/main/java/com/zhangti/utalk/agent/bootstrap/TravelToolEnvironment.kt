@@ -1,6 +1,10 @@
 package com.zhangti.utalk.agent.bootstrap
 
 import android.content.Context
+import com.zhangti.utalk.personal.database.PersonalDatabase
+import com.zhangti.utalk.agent.tool.contacts.contactTools
+import com.zhangti.utalk.agent.tool.email.EmailTools
+import com.zhangti.utalk.agent.tool.places.placeTools
 import com.zhangti.utalk.apps.didi.DidiApp
 import com.zhangti.utalk.apps.host.AppWorkspace
 import com.zhangti.utalk.apps.host.appTools
@@ -49,6 +53,8 @@ class TravelToolEnvironment private constructor(
     val catalog: ToolCatalog,
     val didi: DidiApp?,
     val workspace: AppWorkspace?,
+    val personal: PersonalDatabase,
+    val email: EmailTools?,
     private val providers: List<McpToolProvider>,
 ) : Closeable {
     override fun close() {
@@ -122,8 +128,20 @@ class TravelToolEnvironment private constructor(
 
             val source = AndroidCurrentLocationSource(appContext, locationPermissionGate)
             val locationTool = CurrentLocationTool(source)
+            val personal = PersonalDatabase.get(appContext)
+            val places = personal.places
+            contactTools(personal, readOnly = scheduled).forEach { tool ->
+                val risk = if (tool.definition.name == "contact_search") ToolRisk.READ_ONLY else ToolRisk.AGENT_DECIDES
+                catalog.register(CatalogTool(ToolMetadata(tool.definition.name, "UTalk", ToolDomain.SYSTEM,
+                    tool.definition.description.orEmpty(), core = true, risk = risk), tool))
+            }
+            placeTools(places, readOnly = scheduled).forEach { tool ->
+                val risk = if (tool.definition.name == "place_search") ToolRisk.READ_ONLY else ToolRisk.AGENT_DECIDES
+                catalog.register(CatalogTool(ToolMetadata(tool.definition.name, "UTalk", ToolDomain.MAP,
+                    tool.definition.description.orEmpty(), core = true, risk = risk), tool))
+            }
             val workspace = if (scheduled) null else AppWorkspace(didi,
-                MapApp(source, AmapRoutePlanner(appContext.applicationContext)))
+                MapApp(source, AmapRoutePlanner(appContext.applicationContext), places), personal.contacts)
             if (workspace != null) appTools(workspace).forEach { tool ->
                 catalog.register(CatalogTool(
                     ToolMetadata(tool.definition.name, "UTalk", ToolDomain.SYSTEM,
@@ -201,6 +219,12 @@ class TravelToolEnvironment private constructor(
                     tool,
                 ))
             }
+            val email = if (scheduled) null else EmailTools(context)
+            email?.tools?.forEach { tool ->
+                catalog.register(CatalogTool(
+                    ToolMetadata(tool.definition.name, "UTalk", ToolDomain.SYSTEM, tool.definition.description.orEmpty(),
+                        core = true, risk = ToolRisk.AGENT_DECIDES), tool))
+            }
             val searchTool = SearchToolsTool(catalog, context)
             catalog.register(
                 CatalogTool(
@@ -229,7 +253,7 @@ class TravelToolEnvironment private constructor(
             catalog.coreToolIds().forEach {
                 context.append(ToolAvailabilityContext(it, ToolAvailabilitySource.CORE))
             }
-            val environment = TravelToolEnvironment(catalog, didi, workspace, providers)
+            val environment = TravelToolEnvironment(catalog, didi, workspace, personal, email, providers)
             environment to ToolLoadReport(catalog.all().size, errors)
         }
 

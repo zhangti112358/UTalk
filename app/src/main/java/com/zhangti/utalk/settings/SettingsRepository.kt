@@ -18,6 +18,8 @@ object SettingsRepository {
     fun saveKeys(values: Map<String, String>) = requireNotNull(store).saveKeys(values)
     fun commonInfo(): String = store?.commonInfo().orEmpty()
     fun saveCommonInfo(value: String) = requireNotNull(store).saveCommonInfo(value)
+    internal fun emailAccounts() = requireNotNull(store).emailAccounts()
+    internal fun saveEmailAccounts(value: String) = requireNotNull(store).saveEmailAccounts(value)
     fun didiEnvironment(): DiDiEnvironment = store?.didiEnvironment() ?: DiDiEnvironment.SANDBOX
     fun setDiDiEnvironment(value: DiDiEnvironment) = requireNotNull(store).setDiDiEnvironment(value)
 }

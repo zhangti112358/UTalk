@@ -23,3 +23,7 @@
 `ImageContext` 独立保存原图引用和拍摄时间。后续每次模型调用仍包含图片，不以助手描述代替原图；图片只映射为 user 消息，并放在完整工具结果之后。
 
 TurnInput 包含用户输入、主动提醒和定时任务。AttentionContext 关闭工具，ScheduledTaskContext 可按需调用工具。
+
+PlaceContext.kt 把收藏编码为高德坐标和个人描述。ContextAssembler 每次请求重新装配置顶快照，计入预算，不向历史反复追加。
+
+ContactContext.kt 编码当前置顶资料和地点关系，省略联系方式。仅对唯一匹配且明确请求详情的查询返回联系方式。

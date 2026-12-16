@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class AppId(val title: String, val persistent: Boolean = false) {
-    MAP("地图"), DIDI("滴滴", true)
+    MAP("地图"), DIDI("滴滴", true), CONTACTS("联系人")
 }
 
 enum class Display(val title: String) {
@@ -33,13 +33,13 @@ class AppHost {
                 if (other.persistent) next[other] = Display.COMPACT else next.remove(other)
             }
         }
-        if (mode == Display.HIDDEN) next.remove(id) else next[id] = mode
+        if (mode == Display.HIDDEN) next.remove(id) else next[id] = if (id == AppId.CONTACTS && mode.open) Display.FULL else mode
         current.value = Layout(next)
     }
 
     @Synchronized
     fun back() {
         val id = current.value.active ?: return
-        display(id, if (current.value.full != null) Display.EXPANDED else Display.COMPACT)
+        display(id, if (id != AppId.CONTACTS && current.value.full != null) Display.EXPANDED else Display.COMPACT)
     }
 }

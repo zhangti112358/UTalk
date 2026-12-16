@@ -62,6 +62,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    packaging.resources.merges += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md")
     buildFeatures {
         compose = true
         buildConfig = true
@@ -77,6 +78,8 @@ android {
 }
 
 dependencies {
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
     implementation("com.amap.api:3dmap-location-search:11.3.100_loc11.3.101_sea9.8.1")
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)

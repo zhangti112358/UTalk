@@ -43,6 +43,7 @@ data class MapPin(val label: String, val point: Point, val color: Int, val accur
 fun TripMap(pins: List<MapPin>, interactive: Boolean, foreground: Boolean, modifier: Modifier,
     viewport: ViewportMode = ViewportMode.FIT, followLabel: String? = null,
     line: List<Point> = emptyList(), camera: MapCamera = MapCamera(),
+    pickCenter: ((Point) -> Unit)? = null,
     onCamera: (MapCamera) -> Unit = {}, enlarge: (() -> Unit)? = null) {
     val context = LocalContext.current
     val changed by rememberUpdatedState(onCamera)
@@ -99,6 +100,17 @@ fun TripMap(pins: List<MapPin>, interactive: Boolean, foreground: Boolean, modif
                             Text("放大")
                         }
                     }
+                    if (pickCenter != null) {
+                        androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                            drawCircle(androidx.compose.ui.graphics.Color.White)
+                            drawCircle(androidx.compose.ui.graphics.Color(0xFFBD3929), radius = 9.dp.toPx())
+                            drawCircle(androidx.compose.ui.graphics.Color.White, radius = 3.dp.toPx())
+                        }
+                        Button(onClick = { pickCenter(layer.center()) }, enabled = layer.loaded,
+                            modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 8.dp)) {
+                            Text("选定中心点")
+                        }
+                    }
                     if (interactive && followLabel != null) {
                         Row(Modifier.align(Alignment.TopEnd).padding(horizontal = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -134,7 +146,9 @@ private class MapLayer(context: Context, key: String, private val interactive: B
     private val viewport = ViewportController()
     private val animators = mutableMapOf<String, ValueAnimator>()
     private var framedPins = emptyList<Point>()
-    private var loaded = false
+    var loaded by mutableStateOf(false)
+        private set
+    fun center() = map.cameraPosition.target.let { Point(it.latitude, it.longitude) }
     private var route: Polyline? = null
     private var points = emptyList<Point>()
     private var target = MapCamera()

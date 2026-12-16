@@ -8,3 +8,5 @@
 设置仅在重新打开 Agent、语音或模型页面后进入新会话。默认滴滴沙盒；正式环境可能产生真实订单。密钥不进入备份，且设置页禁止系统截图。
 
 高德 MCP 使用 amap，Android 地图单独使用 amap_android。批量导入支持两项。
+
+email 管理邮箱账号。EncryptedSettingsStore.kt 用 Keystore 加密账号列表，SettingsRepository.kt 提供读写，授权码不进入 API Key 导入或构建配置。

@@ -20,3 +20,9 @@ TextAgentSession.recordReminder 在会话空闲时将到期文字作为提醒事
 ScheduledTaskRunner.kt 在独立会话复用主 Agent 循环，和前台轮次共用公平锁。任务指令需包含必要参数，执行时不自动恢复原对话。
 
 TextAgentSession 在前台注入 UI_PROMPT，每次请求读取 AppWorkspace.summary。界面状态不作为新消息累积。
+
+TextAgentSession.kt 每次请求从地点仓库取置顶快照。明确匹配的收藏坐标直接用于地图和出行。
+
+TextAgentSession.kt 注入置顶联系人快照，提示模型按唯一 ID 编辑、区分删除联系人和移除单项。
+
+TextAgentSession.kt 注入最新草稿状态及语音核对、自然语言确认和只读查信规则，联系人地址按需查询。

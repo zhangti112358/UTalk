@@ -24,12 +24,13 @@ private class UiTool(
 fun appTools(apps: AppWorkspace): List<AgentTool> = listOf(
     UiTool("app_display", "控制程序界面。show 展开或恢复，collapse 收起，hide 关闭卡片（不取消订单），fullscreen 全屏。省略 app 操作当前展开的应用。",
         ToolSchema(properties = buildJsonObject {
-            put("app", options("map", "didi"))
+            put("app", options("map", "didi", "contacts"))
             put("action", options("show", "collapse", "hide", "fullscreen"))
         }, required = listOf("action"))) { args ->
         val id = when (args["app"]) {
             "map" -> AppId.MAP
             "didi" -> AppId.DIDI
+            "contacts" -> AppId.CONTACTS
             null -> requireNotNull(apps.host.state.value.active) { "请指定要控制的应用" }
             else -> error("未知应用")
         }

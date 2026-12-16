@@ -7,3 +7,6 @@
 
 - [app_display](app_display.md) 控制应用显示。
 - [map_show](map_show.md) 展示地点、规划路线和调整地图视野。
+- [places](places.md) 查询、新增、编辑和删除本机收藏。
+- [contacts](contacts.md) 查询、创建、修改和删除联系人，维护联系方式和地点关联。
+- [email](email.md) 邮箱账号、草稿、自然语言确认和只读查信。

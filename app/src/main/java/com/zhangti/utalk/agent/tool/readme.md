@@ -47,3 +47,9 @@ suspend fun call(name: String, arguments: Map<String, Any?>): CallToolResult
 ### 示例
 
 见 `EchoTool.kt`（原样回显文本）。
+
+places 提供本地收藏查询和按 ID 修改的工具。
+
+contacts 管理联系人、联系方式和地点关联。
+
+email 提供前台会话专用的账号、草稿、确认发信和查信工具。

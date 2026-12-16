@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.zhangti.utalk.LocalConfig
+import com.zhangti.utalk.settings.email.EmailSettings
 import com.zhangti.utalk.agent.debug.DebugActivity
 import com.zhangti.utalk.agent.llm.LlmChatActivity
 import com.zhangti.utalk.speech.asr.AsrTestActivity
@@ -76,6 +77,8 @@ private fun SettingsScreen() {
         Text("更改后，重新打开 Agent 或语音页面生效。未填写的密钥会使用本地构建配置。")
         Text("对话历史保存在本机；每次打开 Agent 都是新会话。已有定位权限时，每轮会尝试记录地点；定位失败则留空。")
 
+        Spacer(Modifier.height(4.dp))
+        EmailSettings()
         Spacer(Modifier.height(4.dp))
         Text("常用信息", style = MaterialTheme.typography.titleMedium)
         Text("可填写常用地点、偏好等；会加入每次 Agent 会话的系统提示词。不要填写不希望发送给模型的信息。")

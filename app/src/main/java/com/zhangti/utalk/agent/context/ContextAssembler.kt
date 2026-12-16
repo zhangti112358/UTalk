@@ -12,6 +12,8 @@ class ContextAssembler(
     private val catalog: ToolCatalog,
     pipeline: ContextPipeline? = null,
     private val budgetConfig: ContextBudgetConfig = ContextBudgetConfig(),
+    private val contactSummary: () -> String? = { null },
+    private val placeSummary: () -> String? = { null },
     private val appSummary: () -> String? = { null },
 ) {
     private val estimator = CalibratedTokenEstimator(ConservativeTokenEstimator { id ->
@@ -30,7 +32,8 @@ class ContextAssembler(
 
     fun assembleWithReport(snapshot: AgentContextSnapshot): AssembledContext {
         // 实时快照仅用于当前请求，避免轮询数据不断累积进对话。
-        val live = appSummary()?.let { AgentContextSnapshot(snapshot.items + SystemPromptContext(it)) } ?: snapshot
+        val summaries = listOfNotNull(placeSummary(), contactSummary(), appSummary()).map { SystemPromptContext(it) }
+        val live = AgentContextSnapshot(snapshot.items + summaries)
         val context = pipeline.apply(live)
         val messages = context.items.mapNotNull { item ->
             when (item) {

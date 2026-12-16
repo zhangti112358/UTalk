@@ -13,3 +13,7 @@
 持续任务从 [apps](apps/readme.md) 进入，触发规则和后台通知见 [attention](attention/readme.md)。
 
 [location](location/readme.md) 负责手机定位和地图坐标转换，[map](map/readme.md) 封装原生高德地图。
+
+personal 管理可编辑的个人数据，首个模块是 places 收藏地点。
+
+communication 提供通信能力，首个模块是 email 邮件发送。

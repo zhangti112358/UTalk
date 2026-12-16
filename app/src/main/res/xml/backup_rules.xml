@@ -8,6 +8,14 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="time_reminders.xml" />
     <exclude domain="sharedpref" path="utalk_private_settings.xml" />
+    <exclude domain="database" path="places.db" />
+    <exclude domain="database" path="places.db-journal" />
+    <exclude domain="database" path="places.db-wal" />
+    <exclude domain="database" path="places.db-shm" />
+    <exclude domain="database" path="personal.db" />
+    <exclude domain="database" path="personal.db-journal" />
+    <exclude domain="database" path="personal.db-wal" />
+    <exclude domain="database" path="personal.db-shm" />
     <exclude domain="database" path="agent_history.db" />
     <exclude domain="database" path="agent_history.db-wal" />
     <exclude domain="database" path="agent_history.db-shm" />

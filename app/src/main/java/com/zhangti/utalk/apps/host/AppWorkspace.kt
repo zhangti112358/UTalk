@@ -9,7 +9,7 @@ import kotlinx.coroutines.*
 import java.io.Closeable
 
 /** 注册在前台会话，订单变化和用户操作共用同一个展示状态。 */
-class AppWorkspace(val didi: DidiApp?, val map: MapApp) : Closeable {
+class AppWorkspace(val didi: DidiApp?, val map: MapApp, val contacts: com.zhangti.utalk.personal.contacts.ContactRepository? = null) : Closeable {
     val host = AppHost()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

@@ -40,7 +40,16 @@ data class MapScene(
 }
 
 /** 会话内保存最近一张地图。只发布最新请求，慢定位或旧路线不能覆盖后续操作。 */
-class MapApp(private val source: CurrentLocationSource, private val planner: RoutePlanner) {
+class MapApp(
+    private val source: CurrentLocationSource,
+    private val planner: RoutePlanner,
+    val favorites: com.zhangti.utalk.personal.places.PlaceRepository? = null,
+) {
+    suspend fun locate(): Place {
+        val fix = source.read()
+        return Place("我的位置", phonePoint(fix.latitude, fix.longitude), fix.accuracyMeters)
+    }
+
     private val current = MutableStateFlow(MapScene())
     val state = current.asStateFlow()
 
@@ -52,10 +61,7 @@ class MapApp(private val source: CurrentLocationSource, private val planner: Rou
         }
         val result = try {
             when {
-                mode == MapMode.HERE -> {
-                    val fix = source.read()
-                    scene.copy(places = listOf(Place("我的位置", phonePoint(fix.latitude, fix.longitude), fix.accuracyMeters)))
-                }
+                mode == MapMode.HERE -> scene.copy(places = listOf(locate()))
                 mode.routing -> scene.copy(route = planner.plan(places.first().point, places.last().point, mode == MapMode.WALK))
                 else -> scene
             }.copy(loading = false)

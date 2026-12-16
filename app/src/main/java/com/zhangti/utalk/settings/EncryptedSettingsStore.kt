@@ -53,27 +53,35 @@ class EncryptedSettingsStore(context: Context, prefsName: String = PREFS_NAME) {
         check(editor.commit()) { "保存 API key 失败" }
     }
 
-    fun commonInfo(): String? {
-        val encoded = prefs.getString(COMMON_INFO, null) ?: return null
+    private fun readEncrypted(name: String): String? {
+        val encoded = prefs.getString(name, null) ?: return null
         val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-        require(bytes.size > 12) { "保存的常用信息数据损坏" }
+        require(bytes.size > 12) { "保存的加密配置数据损坏" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         return String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
     }
 
-    fun saveCommonInfo(value: String) {
-        require(value.length <= MAX_COMMON_INFO_LENGTH) { "常用信息最多 $MAX_COMMON_INFO_LENGTH 字" }
+    private fun writeEncrypted(name: String, value: String) {
         val editor = prefs.edit()
-        if (value.isBlank()) editor.remove(COMMON_INFO)
+        if (value.isBlank()) editor.remove(name)
         else {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key)
             val encrypted = cipher.iv + cipher.doFinal(value.trim().toByteArray(Charsets.UTF_8))
-            editor.putString(COMMON_INFO, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            editor.putString(name, Base64.encodeToString(encrypted, Base64.NO_WRAP))
         }
-        check(editor.commit()) { "保存常用信息失败" }
+        check(editor.commit()) { "保存加密配置失败" }
     }
+
+    fun commonInfo() = readEncrypted(COMMON_INFO)
+    fun saveCommonInfo(value: String) {
+        require(value.length <= MAX_COMMON_INFO_LENGTH) { "常用信息最多 $MAX_COMMON_INFO_LENGTH 字" }
+        writeEncrypted(COMMON_INFO, value)
+    }
+
+    internal fun emailAccounts() = readEncrypted("email_accounts_v1")
+    internal fun saveEmailAccounts(value: String) = writeEncrypted("email_accounts_v1", value)
 
     fun didiEnvironment(): DiDiEnvironment =
         runCatching { DiDiEnvironment.valueOf(prefs.getString(DIDI_ENV, DiDiEnvironment.SANDBOX.name)!!) }

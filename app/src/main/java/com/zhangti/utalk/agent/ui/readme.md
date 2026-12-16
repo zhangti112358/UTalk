@@ -16,3 +16,5 @@ TextAgentActivity 在标题栏提供应用菜单，AppDeck 管理地图和订单
 定时消息从 TimeTriggers.inbox 读取，空闲时写回对话。首次设置提醒申请通知权限，缺少精确闹钟权限时显示设置入口。
 
 定时任务完成后显示委托内容与结果，领取记录不会重复播报。
+
+TextAgentActivity.kt 在起草后向对话插入邮件卡片。EmailCard.kt 支持展开、编辑、取消与直接发送。

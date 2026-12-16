@@ -22,8 +22,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhangti.utalk.apps.didi.Stage
+import com.zhangti.utalk.apps.contacts.ContactsScreen
+import com.zhangti.utalk.apps.maps.MapMode
+import com.zhangti.utalk.apps.maps.Place
 import com.zhangti.utalk.apps.didi.ui.RideCard
 import com.zhangti.utalk.apps.maps.MapCard
+import com.zhangti.utalk.apps.maps.places.FavoritesDialog
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,6 +47,7 @@ fun AppMenu(apps: AppWorkspace) {
             val available = id != AppId.DIDI || order != null
             val note = when (id) {
                 AppId.DIDI -> order?.title ?: "暂无订单，可在对话中叫车"
+                AppId.CONTACTS -> "我的资料、联系方式与关联地点"
                 AppId.MAP -> if (scene.revision == 0L) "查看当前位置" else scene.title
             }
             ListItem(
@@ -61,9 +66,14 @@ fun AppMenu(apps: AppWorkspace) {
 
 @Composable
 fun AppDeck(apps: AppWorkspace, layout: Layout, foreground: Boolean, voice: @Composable () -> Unit) {
+    val deckScope = rememberCoroutineScope()
     val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    var favoritesOpen by remember(apps) { mutableStateOf(false) }
+    if (favoritesOpen) apps.map.favorites?.let {
+        FavoritesDialog(apps.map, it, foreground) { favoritesOpen = false }
+    }
     LaunchedEffect(keyboard) {
-        if (keyboard) layout.active?.let { apps.host.display(it, Display.COMPACT) }
+        if (keyboard && !favoritesOpen && layout.active != AppId.CONTACTS) layout.active?.let { apps.host.display(it, Display.COMPACT) }
     }
     BackHandler(enabled = layout.active != null && !keyboard) { apps.host.back() }
     val ids = layout.full?.let { listOf(it) } ?: layout.visible
@@ -73,6 +83,7 @@ fun AppDeck(apps: AppWorkspace, layout: Layout, foreground: Boolean, voice: @Com
             val mode = layout[id]
             val full = mode == Display.FULL
             val title = when {
+                id == AppId.CONTACTS -> "联系人"
                 ride == null -> apps.map.state.collectAsState().value.cardTitle
                 ride.stale -> "订单更新中"
                 mode.open -> ride.title
@@ -94,7 +105,7 @@ fun AppDeck(apps: AppWorkspace, layout: Layout, foreground: Boolean, voice: @Com
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clickable {
-                            apps.host.display(id, if (mode == Display.EXPANDED) Display.COMPACT else Display.EXPANDED)
+                            apps.host.display(id, if (mode == Display.EXPANDED || id == AppId.CONTACTS && full) Display.COMPACT else Display.EXPANDED)
                         }.heightIn(min = 48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(if (full) "‹ 返回" else id.title,
@@ -107,6 +118,9 @@ fun AppDeck(apps: AppWorkspace, layout: Layout, foreground: Boolean, voice: @Com
                             if (!full) Text(if (mode.open) "收起" else "展开", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (id == AppId.MAP && mode.open && apps.map.favorites != null) {
+                            TextButton(onClick = { favoritesOpen = true }) { Text("收藏") }
+                        }
                         if (full) voice()
                         IconButton(onClick = { apps.host.display(id, Display.HIDDEN) },
                             modifier = Modifier.semantics { contentDescription = "关闭${id.title}" }) {
@@ -117,6 +131,9 @@ fun AppDeck(apps: AppWorkspace, layout: Layout, foreground: Boolean, voice: @Com
                         val enlarge = { apps.host.display(id, Display.FULL) }
                         when (id) {
                             AppId.DIDI -> RideCard(requireNotNull(apps.didi), foreground, full, enlarge)
+                            AppId.CONTACTS -> ContactsScreen(requireNotNull(apps.contacts), requireNotNull(apps.map.favorites)) { place ->
+                                deckScope.launch { apps.showMap(MapMode.PLACES, listOf(Place(place.name, place.point))) }
+                            }
                             AppId.MAP -> MapCard(apps.map, foreground, full, enlarge)
                         }
                     }
